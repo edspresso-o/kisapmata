@@ -1,8 +1,15 @@
 // File: lib/main.dart
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart'; // --- NEW: Import dotenv ---
 import 'screens/login_screen.dart';
 
-void main() {
+Future<void> main() async {
+  // --- NEW: Required when doing async operations before runApp ---
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // --- NEW: Load the hidden environment variables ---
+  await dotenv.load(fileName: ".env"); 
+  
   runApp(const KisapmataApp());
 }
 

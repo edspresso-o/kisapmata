@@ -1,4 +1,5 @@
 // File: lib/screens/dashboard_screen.dart
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter/foundation.dart'; 
@@ -9,11 +10,12 @@ import 'package:image_picker/image_picker.dart';
 import '../models/medical_case.dart';
 import 'login_screen.dart';
 import 'workspace_screen.dart';
+import 'ocular_camera_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  final String doctorName; // <-- NEW: Variable to hold the dynamically loaded name
+  final String doctorName;
 
-  const DashboardScreen({super.key, required this.doctorName}); // <-- NEW: Required in constructor
+  const DashboardScreen({super.key, required this.doctorName});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -55,35 +57,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
   }
 
-  // --- REAL FILE UPLOAD LOGIC ---
-  Future<void> handleImageUpload() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-    if (image == null) return;
+  // --- UNIVERSAL SECURE UPLOAD LOGIC ---
+  Future<void> handleImageUpload({Object? cameraSource}) async {
+    XFile? finalImage;
+
+    // Handle whether the camera returned an XFile or a String path
+    if (cameraSource is XFile) {
+      finalImage = cameraSource;
+    } else if (cameraSource is String) {
+      finalImage = XFile(cameraSource);
+    }
+
+    // If no camera source was passed, open the gallery picker
+    if (finalImage == null) {
+      final ImagePicker picker = ImagePicker();
+      finalImage = await picker.pickImage(source: ImageSource.gallery);
+      if (finalImage == null) return; // User cancelled
+    }
 
     setState(() => isUploading = true);
 
     try {
-      // 1. Determine the correct IP address
-      String serverUrl = kIsWeb 
-          ? 'http://127.0.0.1:5000/upload_scan' 
-          : 'http://10.0.2.2:5000/upload_scan';
+      String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
 
-      // 2. Prepare the image to be sent
-      var request = http.MultipartRequest('POST', Uri.parse(serverUrl));
-      
-      if (kIsWeb) {
-        request.files.add(http.MultipartFile.fromBytes('image', await image.readAsBytes(), filename: 'web_image.jpg'));
-      } else {
-        request.files.add(await http.MultipartFile.fromPath('image', image.path));
+      // Auto-fix localhost for Android Emulators
+      if (!kIsWeb && baseUrl.contains('127.0.0.1')) {
+        baseUrl = baseUrl.replaceAll('127.0.0.1', '10.0.2.2');
       }
 
-      // 3. Send to Python and wait for the AI
+      String serverUrl = '$baseUrl/upload_scan';
+
+      var request = http.MultipartRequest('POST', Uri.parse(serverUrl));
+      
+      // --- CRITICAL FIX: Attach Bearer Token to satisfy Python's @require_api_key ---
+      String secretKey = dotenv.env['API_SECRET_KEY'] ?? 'kisapmata_kdf_2026_secure';
+      request.headers['Authorization'] = 'Bearer $secretKey';
+      
+      if (kIsWeb) {
+        request.files.add(http.MultipartFile.fromBytes('image', await finalImage.readAsBytes(), filename: 'web_image.jpg'));
+      } else {
+        request.files.add(await http.MultipartFile.fromPath('image', finalImage.path));
+      }
+
       var response = await request.send();
       var responseData = await response.stream.bytesToString();
       var jsonMap = json.decode(responseData); 
 
-      // 4. Map the Python response to the Flutter UI
       final apiResponse = MedicalCase(
         id: jsonMap['id'],
         anomalyType: jsonMap['anomalyType'],
@@ -94,7 +113,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         focusZone: jsonMap['focusZone'],
         litTitle: jsonMap['litTitle'],
         litText: jsonMap['litText'],
-        localImagePath: image.path, 
+        localImagePath: finalImage.path, 
       );
 
       setState(() {
@@ -169,7 +188,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         children: [
                           const Text('WELCOME BACK', style: TextStyle(fontSize: 10, color: Colors.white70, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
                           const SizedBox(height: 2),
-                          // <-- NEW: Displays the dynamic doctorName passed from the Login screen
                           Text(widget.doctorName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.5)), 
                         ],
                       ),
@@ -195,30 +213,68 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  // DASHED DROPZONE
-                  InkWell(
-                    onTap: isUploading ? null : handleImageUpload,
-                    child: CustomPaint(
-                      painter: DashedBorderPainter(),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
-                        width: double.infinity,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 54, height: 54,
-                              decoration: const BoxDecoration(color: Color(0xFFFFF7ED), shape: BoxShape.circle),
-                              child: isUploading 
-                                  ? const Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator(color: Color(0xFFFCA311), strokeWidth: 3))
-                                  : const Icon(Icons.cloud_upload, color: Color(0xFFFCA311), size: 28),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(isUploading ? 'Analyzing Image...' : 'Slit-Lamp Photo Dropzone', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF14213D))),
-                            const SizedBox(height: 6),
-                            const Text('Tap here to select and load an eye image file\ndirectly into the neural execution engine.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Color(0xFF64748B), height: 1.4)),
-                          ],
-                        ),
-                      ),
+                  CustomPaint(
+                    painter: DashedBorderPainter(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+                      width: double.infinity,
+                      child: isUploading 
+                        ? Column(
+                            children: const [
+                              Padding(
+                                padding: EdgeInsets.all(16), 
+                                child: CircularProgressIndicator(color: Color(0xFFFCA311), strokeWidth: 3)
+                              ),
+                              SizedBox(height: 16),
+                              Text('Analyzing Image...', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF14213D))),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              const Text('Image Input Required', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF14213D))),
+                              const SizedBox(height: 8),
+                              const Text('Load a slit-lamp file or use the clinical camera.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                              const SizedBox(height: 24),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ElevatedButton.icon(
+                                    onPressed: () => handleImageUpload(), 
+                                    icon: const Icon(Icons.cloud_upload, size: 16),
+                                    label: const Text('Upload File'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFFEF3C7),
+                                      foregroundColor: const Color(0xFFB45309),
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  ElevatedButton.icon(
+                                    onPressed: () async {
+                                      final dynamic capturedResult = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(builder: (context) => const OcularCameraScreen()),
+                                      );
+                                      if (capturedResult != null) {
+                                        handleImageUpload(cameraSource: capturedResult);
+                                      }
+                                    },
+                                    icon: const Icon(Icons.camera_alt, size: 16),
+                                    label: const Text('Live Camera'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF14213D),
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            ],
+                          ),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -271,7 +327,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 12),
                   
-                  // DYNAMIC QUEUE ITEMS OR EMPTY STATE
                   ...sessionQueue.map((caseItem) => _buildQueueItem(caseItem)),
                   
                   if (sessionQueue.isEmpty)
@@ -289,7 +344,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             
-            // FOOTER
             Container(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Row(
@@ -376,6 +430,7 @@ class DashedBorderPainter extends CustomPainter {
     }
     canvas.drawPath(dashedPath, paint);
   }
+  
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
