@@ -153,40 +153,41 @@ def upload_scan():
 
 
 # --- ROUTE 3: EXCLUSIVE DATABASE SYNC ROUTE ---
-
 @app.route('/emr_sync', methods=['POST'])
-@require_api_key  # <-- NEW: The bouncer is now active!
+@require_api_key  
 def emr_sync():
     data = request.json
-    # ... rest of the code ...
-    
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
+        
+        # Maps the Flutter data to the new MySQL columns
         sql = """INSERT INTO patient_scans 
-                 (case_id, anomaly_type, condition_name, probability, urgency, focus_zone, lit_title, lit_text) 
+                 (case_id, anomaly_type, condition_name, probability, urgency, focus_zone, lit_title, notes) 
                  VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"""
         
-        values = (
-            data.get('case_id'), 
-            data.get('anomalyType'), 
-            data.get('condition'), 
-            data.get('probability'), 
-            data.get('urgency'), 
-            data.get('focusZone'), 
-            data.get('litTitle'), 
-            data.get('notes') 
+        val = (
+            data.get('case_id', 'Unknown'),
+            data.get('anomalyType', 'Unknown'),
+            data.get('condition', 'Pending Analysis'),
+            data.get('probability', 'N/A'),
+            data.get('urgency', 'Unknown'),
+            data.get('focusZone', 'N/A'),
+            data.get('litTitle', 'N/A'),
+            data.get('notes', '')
         )
         
-        cursor.execute(sql, values)
+        cursor.execute(sql, val)
         conn.commit()
+        
         cursor.close()
         conn.close()
-        return jsonify({"status": "success", "message": "Data securely logged."}), 200
+        
+        return jsonify({"status": "success", "message": "Record synced securely"}), 200
+        
     except Exception as e:
-        print(f"Database Error: {e}")
-        # Patch Information Leakage: Return generic error to user
-        return jsonify({"status": "error", "message": "An internal server error occurred."}), 500
+        print(f"Database Sync Error: {e}")
+        return jsonify({"status": "error", "message": "Database error"}), 500
 
 
 # --- ROUTE 4: SECURE DOCTOR REGISTRATION ---
@@ -241,9 +242,28 @@ def register():
         return jsonify({"status": "error", "message": "An internal server error occurred."}), 500
 
 
+# --- ROUTE 5: SECURE EMR DATA FETCH ---
+@app.route('/get_recent_cases', methods=['GET'])
+@require_api_key
+def get_recent_cases():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True) 
+        cursor.execute("SELECT * FROM patient_scans ORDER BY id DESC LIMIT 50")
+        cases = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({"status": "success", "data": cases}), 200
+    except Exception as e:
+        print(f"Database Error: {e}")
+        return jsonify({"status": "error", "message": "Failed to fetch clinical records."}), 500
+
+
+# ==========================================
+# THIS MUST ALWAYS BE AT THE VERY BOTTOM
+# ==========================================
 if __name__ == '__main__':
     if not os.path.exists('uploads'):
         os.makedirs('uploads')
     
-    # debug=False disables Flask's interactive debugger to prevent information leakage
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    app.run(host='0.0.0.0', port=5000, debug=True)

@@ -48,11 +48,18 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   // --- SECURED: EMR SYNC TRIGGER USING .ENV ---
   // --- SECURED: EMR SYNC TRIGGER USING .ENV ---
+  // --- SECURED: EMR SYNC TRIGGER USING .ENV ---
   Future<void> handleEmrSync() async {
     setState(() => isSyncing = true);
     
     // Grabs the base URL and Secret Key from .env
     String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
+    
+    // --- CRITICAL FIX: Auto-route for Android Emulators ---
+    if (!kIsWeb && baseUrl.contains('127.0.0.1')) {
+      baseUrl = baseUrl.replaceAll('127.0.0.1', '10.0.2.2');
+    }
+
     String secretKey = dotenv.env['API_SECRET_KEY'] ?? 'kisapmata_kdf_2026_secure';
     String serverUrl = '$baseUrl/emr_sync';
     
@@ -61,7 +68,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         Uri.parse(serverUrl),
         headers: {
           "Content-Type": "application/json",
-          "Authorization": "Bearer $secretKey" // <-- NEW: The digital ID badge!
+          "Authorization": "Bearer $secretKey" // Your digital ID badge
         },
         body: json.encode({
           "case_id": widget.activeCase.id,
@@ -78,7 +85,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       if (response.statusCode == 200) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('✓ EMR Sync Complete. Patient profile securely logged.'), backgroundColor: Color(0xFF10B981)));
       } else {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('EMR Sync Failed. Check server connection.'), backgroundColor: Colors.red));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('EMR Sync Failed. Check server terminal for errors.'), backgroundColor: Colors.red));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Network Error: $e'), backgroundColor: Colors.red));

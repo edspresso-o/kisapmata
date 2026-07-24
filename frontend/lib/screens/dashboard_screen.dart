@@ -25,12 +25,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int sessionTimerSeconds = 300; 
   Timer? sessionTimer;
   bool isUploading = false; 
-  List<MedicalCase> sessionQueue = []; 
+  
+  // Dual-Layer Memory Setup
+  List<MedicalCase> sessionQueue = []; // Local volatile memory
+  List<dynamic> emrRecords = []; // Persistent database memory
+  bool isFetchingEmr = true;
 
   @override
   void initState() {
     super.initState();
     startTimer();
+    fetchRecentCases(); // Fetch database records on load
   }
 
   void startTimer() {
@@ -57,39 +62,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
   }
 
+  // --- NEW: SECURE EMR DATA FETCH ---
+  Future<void> fetchRecentCases() async {
+    setState(() => isFetchingEmr = true);
+
+    String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
+    if (!kIsWeb && baseUrl.contains('127.0.0.1')) {
+      baseUrl = baseUrl.replaceAll('127.0.0.1', '10.0.2.2');
+    }
+    String serverUrl = '$baseUrl/get_recent_cases';
+    String secretKey = dotenv.env['API_SECRET_KEY'] ?? 'kisapmata_kdf_2026_secure';
+
+    try {
+      final response = await http.get(
+        Uri.parse(serverUrl),
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $secretKey" // Secure ID Badge
+        },
+      );
+
+      if (response.statusCode == 200) {
+        var responseData = json.decode(response.body);
+        if (mounted) {
+          setState(() {
+            emrRecords = responseData['data'];
+            isFetchingEmr = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => isFetchingEmr = false);
+      }
+    } catch (e) {
+      print("EMR Fetch Error: $e");
+      if (mounted) setState(() => isFetchingEmr = false);
+    }
+  }
+
   // --- UNIVERSAL SECURE UPLOAD LOGIC ---
   Future<void> handleImageUpload({Object? cameraSource}) async {
     XFile? finalImage;
 
-    // Handle whether the camera returned an XFile or a String path
     if (cameraSource is XFile) {
       finalImage = cameraSource;
     } else if (cameraSource is String) {
       finalImage = XFile(cameraSource);
     }
 
-    // If no camera source was passed, open the gallery picker
     if (finalImage == null) {
       final ImagePicker picker = ImagePicker();
       finalImage = await picker.pickImage(source: ImageSource.gallery);
-      if (finalImage == null) return; // User cancelled
+      if (finalImage == null) return; 
     }
 
     setState(() => isUploading = true);
 
     try {
       String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
-
-      // Auto-fix localhost for Android Emulators
       if (!kIsWeb && baseUrl.contains('127.0.0.1')) {
         baseUrl = baseUrl.replaceAll('127.0.0.1', '10.0.2.2');
       }
-
       String serverUrl = '$baseUrl/upload_scan';
 
       var request = http.MultipartRequest('POST', Uri.parse(serverUrl));
-      
-      // --- CRITICAL FIX: Attach Bearer Token to satisfy Python's @require_api_key ---
       String secretKey = dotenv.env['API_SECRET_KEY'] ?? 'kisapmata_kdf_2026_secure';
       request.headers['Authorization'] = 'Bearer $secretKey';
       
@@ -143,7 +178,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // HEADER SECTION
+            // --- HEADER SECTION ---
             Container(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               decoration: const BoxDecoration(
@@ -208,11 +243,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             
-            // MAIN CONTENT
+            // --- MAIN CONTENT ---
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  // IMAGE INPUT ZONE
                   CustomPaint(
                     painter: DashedBorderPainter(),
                     child: Container(
@@ -315,9 +351,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 32),
                   
-                  // QUEUE HEADER
+                  // --- LAYER 1: LOCAL SESSION QUEUE ---
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -331,7 +367,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   
                   if (sessionQueue.isEmpty)
                     const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
+                      padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: Text(
                           'No scans processed in this session yet.\nTap the dropzone above to begin.', 
@@ -340,10 +376,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
+
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Divider(color: Color(0xFFE2E8F0)),
+                  ),
+
+                  // --- LAYER 2: EMR DATABASE FEED ---
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('EMR DATABASE (SYNCED RECORDS)', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF94A3B8), letterSpacing: 0.5)),
+                      InkWell(
+                        onTap: fetchRecentCases, // Manually trigger a refresh
+                        child: const Icon(Icons.sync, size: 16, color: Color(0xFFFCA311)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (isFetchingEmr)
+                    const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: Color(0xFFFCA311))))
+                  else if (emrRecords.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: Text('No secure EMR records found.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11))),
+                    )
+                  else
+                    ...emrRecords.map((record) => _buildEmrItem(record)),
+
                 ],
               ),
             ),
             
+            // FOOTER WARNING
             Container(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Row(
@@ -361,6 +427,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // Widget for Layer 1: Volatile Memory
   Widget _buildQueueItem(MedicalCase caseItem) {
     IconData itemIcon;
     if (caseItem.anomalyType == 'keratitis') {
@@ -405,6 +472,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // Widget for Layer 2: Persistent Database Memory
+  Widget _buildEmrItem(dynamic record) {
+    bool isHighUrgency = record['urgency'].toString().toLowerCase().contains('high');
+    Color badgeColor = isHighUrgency ? const Color(0xFFEF4444) : const Color(0xFFFCA311);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC), 
+        border: Border.all(color: const Color(0xFFE2E8F0)), 
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: badgeColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.cloud_done, color: badgeColor, size: 16), // Cloud icon denotes it's safely stored
+              ),
+              const SizedBox(width: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Case ID: ${record['case_id'] ?? 'Unknown'}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+                  const SizedBox(height: 2),
+                  Text('${record['condition']} • ${record['probability']}', style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
+                ],
+              ),
+            ],
+          ),
+          const Icon(Icons.verified_user, size: 16, color: Color(0xFF10B981)), // Green checkmark for security
+        ],
       ),
     );
   }
