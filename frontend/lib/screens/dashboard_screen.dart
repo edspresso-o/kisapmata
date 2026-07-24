@@ -363,8 +363,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildQueueItem(MedicalCase caseItem) {
     IconData itemIcon;
-    if (caseItem.anomalyType == 'keratitis') itemIcon = Icons.visibility;
-    else if (caseItem.anomalyType == 'cataract') itemIcon = Icons.settings_backup_restore;
+    if (caseItem.anomalyType == 'keratitis') {
+      itemIcon = Icons.visibility;
+    } else if (caseItem.anomalyType == 'cataract') itemIcon = Icons.settings_backup_restore;
     else itemIcon = Icons.visibility;
 
     return Padding(

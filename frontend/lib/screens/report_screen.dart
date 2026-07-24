@@ -6,7 +6,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'dart:io';
 import '../models/medical_case.dart';
-import 'dashboard_screen.dart';
 
 class ReportScreen extends StatefulWidget {
   final MedicalCase activeCase;

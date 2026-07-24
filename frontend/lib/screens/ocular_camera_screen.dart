@@ -138,7 +138,7 @@ class _OcularCameraScreenState extends State<OcularCameraScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(color: const Color(0xFFFCA311), width: 4),
-                        color: const Color(0xFF14213D).withOpacity(0.8),
+                        color: const Color(0xFF14213D).withValues(alpha: 0.8),
                       ),
                       // FIX 3: Show a spinner when processing so you know it worked!
                       child: _isCapturing 
@@ -166,7 +166,7 @@ class EyeGridOverlay extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
 
     final gridPaint = Paint()
-      ..color = const Color(0xFFFCA311).withOpacity(0.3)
+      ..color = const Color(0xFFFCA311).withValues(alpha: 0.3)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
       
@@ -174,7 +174,7 @@ class EyeGridOverlay extends CustomPainter {
     canvas.drawLine(Offset(0, size.height / 2), Offset(size.width, size.height / 2), gridPaint);
 
     final contourPaint = Paint()
-      ..color = const Color(0xFFFCA311).withOpacity(0.8)
+      ..color = const Color(0xFFFCA311).withValues(alpha: 0.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
       

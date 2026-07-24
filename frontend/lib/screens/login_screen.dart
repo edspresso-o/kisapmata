@@ -1,10 +1,9 @@
 // File: lib/screens/login_screen.dart
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'dashboard_screen.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart'; // Add this line
+import 'package:flutter_dotenv/flutter_dotenv.dart'; 
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -22,10 +21,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> handleLogin() async {
     setState(() => isLoading = true);
     
-  // NEW CODE:
-// This grabs the base URL from .env and attaches '/login' to the end of it
-String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
-String serverUrl = '$baseUrl/login';
+    // This grabs the base URL from .env and attaches '/login' to the end of it
+    String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
+    String serverUrl = '$baseUrl/login';
 
     try {
       final response = await http.post(
@@ -49,14 +47,43 @@ String serverUrl = '$baseUrl/login';
             )
           );
         }
-      } else {
+      } 
+      // --- NEW: RATE LIMITER CATCHER ---
+      else if (response.statusCode == 429) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid credentials. Access denied.'), backgroundColor: Colors.red));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Too many login attempts. Please wait 60 seconds.',
+                style: TextStyle(color: Color(0xFF14213D), fontWeight: FontWeight.bold),
+              ), 
+              backgroundColor: Color(0xFFFCA311), // Kisapmata Gold/Orange
+              behavior: SnackBarBehavior.floating,
+            )
+          );
+        }
+      }
+      // ---------------------------------
+      else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Invalid credentials. Access denied.'), 
+              backgroundColor: Colors.red,
+              behavior: SnackBarBehavior.floating,
+            )
+          );
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Server Error: $e'), backgroundColor: Colors.red));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Server Error: $e'), 
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          )
+        );
       }
     } finally {
       if (mounted) setState(() => isLoading = false);
@@ -111,11 +138,9 @@ String serverUrl = '$baseUrl/login';
               ),
 
               _buildInputLabel('PROFESSIONAL EMAIL'),
-              // --- ADDED HINT TEXT HERE ---
               _buildInputField(Icons.email, emailController, false, 'Email'),
               const SizedBox(height: 16),
               _buildInputLabel('SECURITY KEY'),
-              // --- ADDED HINT TEXT HERE ---
               _buildInputField(Icons.vpn_key, passwordController, true, 'Password'),
               
               const Spacer(),
@@ -159,7 +184,6 @@ String serverUrl = '$baseUrl/login';
     );
   }
 
-  // --- UPDATED WIDGET TO ACCEPT HINT TEXT ---
   Widget _buildInputField(IconData icon, TextEditingController controller, bool obscure, String hint) {
     return Container(
       decoration: BoxDecoration(
@@ -172,8 +196,8 @@ String serverUrl = '$baseUrl/login';
         obscureText: obscure, 
         style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'monospace'), 
         decoration: InputDecoration(
-          hintText: hint, // Places the text in the box
-          hintStyle: const TextStyle(color: Colors.white30, fontSize: 12, fontFamily: 'sans-serif'), // Fades it out
+          hintText: hint, 
+          hintStyle: const TextStyle(color: Colors.white30, fontSize: 12, fontFamily: 'sans-serif'), 
           prefixIcon: Icon(icon, color: Colors.white54, size: 16), 
           border: InputBorder.none, 
           contentPadding: const EdgeInsets.symmetric(vertical: 16)

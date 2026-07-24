@@ -47,17 +47,22 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   // --- SECURED: EMR SYNC TRIGGER USING .ENV ---
+  // --- SECURED: EMR SYNC TRIGGER USING .ENV ---
   Future<void> handleEmrSync() async {
     setState(() => isSyncing = true);
     
-    // Grabs the base URL from .env and attaches '/emr_sync'
+    // Grabs the base URL and Secret Key from .env
     String baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:5000';
+    String secretKey = dotenv.env['API_SECRET_KEY'] ?? 'kisapmata_kdf_2026_secure';
     String serverUrl = '$baseUrl/emr_sync';
     
     try {
       final response = await http.post(
         Uri.parse(serverUrl),
-        headers: {"Content-Type": "application/json"},
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $secretKey" // <-- NEW: The digital ID badge!
+        },
         body: json.encode({
           "case_id": widget.activeCase.id,
           "anomalyType": widget.activeCase.anomalyType,
@@ -203,7 +208,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                                     child: CupertinoSwitch(
                                       value: isGradCamActive, 
                                       onChanged: (val) => setState(() => isGradCamActive = val), 
-                                      activeColor: const Color(0xFFEF4444)
+                                      activeTrackColor: const Color(0xFFEF4444)
                                     )
                                   )
                                 ],
