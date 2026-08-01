@@ -4,3 +4,7 @@ __pycache__/
 
 # Do not upload test images
 uploads/
+
+# Secret / Environment variables
+.env
+*.env
